@@ -3,8 +3,7 @@ import {computed, ref, watch} from 'vue'
 import {clearableText} from '@/composables/clearableText'
 import {useDisplay} from 'vuetify'
 import type {
-  Ani, AniBTGroup, AniBTItem, AnimeGardenGroup, AnimeGardenItem, GroupRegexRegexItem,
-  MikanGroup, MikanItem, MikanSeason,
+  Ani, GroupRegexRegexItem, RssSourceCatalogSeason, RssSourceGroup,
 } from '@shared/types'
 import * as api from '@shared/api'
 import {posterUrl, proxyImage} from '@shared/http'
@@ -67,7 +66,9 @@ interface Group {
   label: string
   rss: string
   bgmUrl?: string
-  /** 副标题：更新日 / 连载状态 / 最近更新，各家给什么用什么 */
+  /** 同番剧合并分组键（后端统一给出，缺失时退回 item.key） */
+  animeKey?: string
+  /** 副标题：更新日 / 最近更新 */
   sub?: string
   tags?: string[]
   /** 匹配规则候选，选中一组会拼成 {{字幕组}}:正则 */
@@ -86,9 +87,9 @@ interface Res {
 }
 
 const SOURCES = {
-  mikan: {name: 'Mikan', searchable: true, seasons: true},
-  anibt: {name: 'AniBT', searchable: true, seasons: true},
-  garden: {name: 'AnimeGarden', searchable: false, seasons: false},
+  mikan: {code: 'mikan', name: 'Mikan', searchable: true, seasons: true},
+  anibt: {code: 'anibt', name: 'AniBT', searchable: true, seasons: true},
+  garden: {code: 'ag', name: 'AnimeGarden', searchable: false, seasons: false},
 } as const
 
 const meta = computed(() => SOURCES[props.source])
@@ -108,7 +109,7 @@ const coverOf = (url?: string) =>
 /* ── 状态 ── */
 const loading = ref(false)
 const weeks = ref<Week[]>([])
-const seasons = ref<{label: string; value: MikanSeason | string}[]>([])
+const seasons = ref<RssSourceCatalogSeason[]>([])
 const season = ref('')
 /* clearable 清空时写回的是 null，而 @click:clear 紧接着就去 trim —— 见 clearableText */
 const keyword = clearableText()
@@ -223,33 +224,28 @@ const subscribedRss = computed(() => {
 /** 这个组已订阅就返回订阅标题（给悬停提示用），没订返回空串 */
 const subscribedBy = (g: Group) => subscribedRss.value.get(normRss(g.rss)) || ''
 
-/* ── 三家的适配 ── */
+/* ── 统一数据源结果映射 ── */
 
-function mapGroups(list: (MikanGroup | AniBTGroup | AnimeGardenGroup)[]): Group[] {
+function mapGroups(list: RssSourceGroup[]): Group[] {
   return list.map(g => {
-    const it = g as MikanGroup & AniBTGroup & AnimeGardenGroup
-    const raw = (it.items ?? []).slice(0, 8).map(r => r as MikanItem & AniBTItem & AnimeGardenItem)
-    /* 「最近更新」：AniBT / AnimeGarden 在组上直接给了 lastUpdatedAt，
-       Mikan 没有，就取这个组最新一条资源的时间 —— 三家都能显示出来。 */
-    const stamp = (v?: string | number) => (v == null ? 0 : new Date(v).getTime() || 0)
-    const last = stamp(it.lastUpdatedAt) || Math.max(0, ...raw.map(x => stamp(x.createdAt ?? x.publishedAt)))
+    const raw = (g.items ?? []).slice(0, 8)
+    const stamp = (v?: string | number) => (v == null || v === '' ? 0 : new Date(v).getTime() || 0)
+    const last = stamp(g.lastUpdatedAt) || Math.max(0, ...raw.map(x => stamp(x.publishedAt)))
     return {
-      label: it.label || it.name || '未知字幕组',
-      rss: it.rss || '',
-      // AniBT / AnimeGarden 只给 bgmId，自己拼成条目地址，否则订阅进来是没有 Bgm 的
-      bgmUrl: it.bgmUrl || (it.bgmId ? `https://bgm.tv/subject/${it.bgmId}` : undefined),
-      /* 原来是 `updateDay || status || 最近更新` —— AniBT 每个组都带 status，
-         后面那截永远轮不到，发布时间明明拿到了却一直不显示。改成两段都要。 */
-      sub: [it.updateDay || it.status, last ? `最近更新 ${fromNow(last)}` : '']
+      label: g.name || '未知字幕组',
+      rss: g.rss || '',
+      bgmUrl: g.bgmUrl || (g.bgmId ? `https://bgm.tv/subject/${g.bgmId}` : undefined),
+      animeKey: g.animeKey,
+      sub: [g.updateDay, last ? `最近更新 ${fromNow(last)}` : '']
           .filter(Boolean).join(' · '),
-      tags: it.groupRegex?.tags,
-      regexList: it.groupRegex?.regexList ?? [],
+      tags: g.groupRegex?.tags,
+      regexList: g.groupRegex?.regexList ?? [],
       items: raw.map(x => {
-        const t = x.createdAt ?? x.publishedAt
+        const ts = stamp(x.publishedAt)
         return {
           title: x.title || '',
           size: x.formatSize || (x.size ? formatSize(x.size) : ''),
-          time: t ? formatTime(new Date(t).getTime()) : '',
+          time: ts ? formatTime(ts) : '',
           magnet: x.magnet,
           torrent: x.torrent,
         }
@@ -263,50 +259,31 @@ async function fetchList() {
   openKey.value = ''
   try {
     const k = keyword.value.trim()
-    if (props.source === 'mikan') {
-      const picked = seasons.value.find(s => s.label === season.value)?.value
-      const r = await api.mikan(k, k ? null : (picked as MikanSeason))
-      // 搜索结果里不带季度列表，别让它把已有的选择器清空
-      if (r.seasons?.length) {
-        seasons.value = r.seasons.map(s => ({label: s.seasonLabel || '', value: s}))
-        if (!season.value) season.value = r.seasons.find(s => s.select)?.seasonLabel || ''
+    const r = await api.rssSourceList({
+      source: meta.value.code,
+      text: meta.value.searchable && k ? k : undefined,
+      season: meta.value.seasons && !k && season.value ? season.value : undefined,
+      bgmUrl: props.source !== 'mikan' && pin.value.bgmUrl ? pin.value.bgmUrl : undefined,
+    })
+    // 搜索结果里不带季度列表，别让它把已有的选择器清空
+    if (r.seasons?.length) {
+      seasons.value = r.seasons
+      if (!season.value) {
+        season.value = r.currentSeason || r.seasons.find(s => s.selected)?.value || ''
       }
-      weeks.value = (r.weeks || []).map(w => ({
-        label: w.weekLabel || '其它',
-        items: (w.items || []).map(i => ({
-          key: i.url || '', title: i.title || '', cover: i.cover, score: i.score,
-          exists: i.exists, bgmUrl: i.bgmUrl, link: i.url,
-        })),
-      }))
-    } else if (props.source === 'anibt') {
-      const r = await api.aniBT({
-        season: season.value || undefined,
-        title: k || undefined,
-        bgmUrl: pin.value.bgmUrl || undefined,
-      })
-      if (r.availableSeasons?.length) {
-        seasons.value = r.availableSeasons.map(s => ({label: s, value: s}))
-        if (!season.value) season.value = r.requestedSeason || r.currentSeason || ''
-      }
-      weeks.value = (r.byWeekday || []).map(w => ({
-        label: w.weekdayLabel || '其它',
-        items: (w.animes || []).map(a => ({
-          key: a.bgmId || '',
-          title: a.title?.chinese || a.title?.primary || a.title?.romaji || a.title?.english || '',
-          cover: a.cover, score: a.rating, exists: a.exists,
-          bgmUrl: a.bgmId ? `https://bgm.tv/subject/${a.bgmId}` : undefined,
-        })),
-      }))
-    } else {
-      const r = await api.animeGardenList(pin.value.bgmUrl || undefined)
-      weeks.value = (r || []).map(w => ({
-        label: w.weekLabel || '其它',
-        items: (w.subjects || []).map(s => ({
-          key: s.id || '', title: s.name || '', cover: s.cover, score: s.score, exists: s.exists,
-        })),
-      }))
     }
-    weeks.value = weeks.value.filter(w => w.items.length)
+    weeks.value = (r.weeks || []).map(w => ({
+      label: w.weekLabel || '其它',
+      items: (w.items || []).map(i => ({
+        key: i.id || '',
+        title: i.title || '',
+        cover: i.cover,
+        score: i.score,
+        exists: i.exists,
+        bgmUrl: i.bgmUrl || (i.bgmId ? `https://bgm.tv/subject/${i.bgmId}` : undefined),
+        link: i.url,
+      })),
+    })).filter(w => w.items.length)
     if (weekTab.value >= weeks.value.length) weekTab.value = 0
     loadedSource.value = props.source
     if (!weeks.value.length) ui.warn('没有查到番剧')
@@ -336,9 +313,7 @@ async function toggleItem(it: Item) {
   if (groups.value[it.key]) return
   groupLoading.value = true
   try {
-    const raw = props.source === 'mikan' ? await api.mikanGroup(it.key)
-        : props.source === 'anibt' ? await api.aniBTGroup(it.key)
-            : await api.animeGardenGroup(it.key)
+    const raw = await api.rssSourceGroups(meta.value.code, it.key)
     groups.value[it.key] = mapGroups(raw)
     if (!groups.value[it.key].length) ui.warn('这部番还没有可用的字幕组 RSS')
   } finally {
@@ -435,7 +410,7 @@ function toggleBasket(item: Item, group: Group) {
 /** 把篮子整个交出去。真正入库在「确认订阅信息」那个弹窗里逐条过 */
 function handOffBasket() {
   const picked: PickedGroup[] = basket.value.map(b => ({
-    animeKey: b.item.key,
+    animeKey: b.group.animeKey || b.item.key,
     animeTitle: b.item.title,
     url: b.group.rss,
     bgmUrl: b.group.bgmUrl || b.item.bgmUrl,
@@ -548,7 +523,8 @@ function search() {
             prepend-inner-icon="mdi-magnify" variant="solo-filled"
             @click:clear="search" @keyup.enter="search"/>
         <v-select
-            v-if="meta.seasons && seasons.length" v-model="season" :items="seasons.map(s => s.label)"
+            v-if="meta.seasons && seasons.length" v-model="season" :items="seasons"
+            item-title="label" item-value="value"
             class="tool-season" density="comfortable" flat hide-details label="季度" variant="solo-filled"/>
         <v-btn v-if="meta.searchable" :loading="loading" class="tool-btn" color="primary"
                prepend-icon="mdi-magnify" variant="tonal" @click="search">

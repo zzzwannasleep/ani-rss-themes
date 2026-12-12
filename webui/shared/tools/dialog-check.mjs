@@ -275,27 +275,30 @@ const esc = async () => {
  */
 const SOURCE_PROBES = [
     ['Mikan', (log, kw, tiles) => {
-        const r = log.filter(x => x.url.startsWith('/api/mikan?')).pop()
-        if (!r) return '没发 api/mikan'
-        const text = new URLSearchParams(r.url.split('?')[1]).get('text') || ''
+        const r = log.filter(x => x.url === '/api/rssSource/list' && JSON.parse(x.body || '{}').source === 'mikan').pop()
+        if (!r) return '没发 api/rssSource/list (source=mikan)'
+        const b = JSON.parse(r.body || '{}')
+        const text = b.text || ''
         if (!/^id: \d+$/.test(text)) return `text 应该是 \`id: <bangumiId>\`，实际 ${JSON.stringify(text)}`
         if (!/^id: \d+$/.test(kw || '')) return `搜索框里应该躺着同一个 id，实际 ${JSON.stringify(kw)}`
         return tiles > 0 ? '' : '列表是空的'
     }],
     ['AniBT', (log, kw, tiles) => {
-        const r = log.filter(x => x.url === '/api/aniBT').pop()
-        if (!r) return '没发 api/aniBT'
+        const r = log.filter(x => x.url === '/api/rssSource/list' && JSON.parse(x.body || '{}').source === 'anibt').pop()
+        if (!r) return '没发 api/rssSource/list (source=anibt)'
         const b = JSON.parse(r.body || '{}')
         if (!b.bgmUrl) return '请求体里没有 bgmUrl —— AniBT 就是靠它定位的'
-        if (b.title) return `请求体里带了 title=${JSON.stringify(b.title)} —— AniBT 认 bgmId，按 Mikan 的搜索词搜不着`
+        if (b.text) return `请求体里带了 text=${JSON.stringify(b.text)} —— AniBT 认 bgmId，按 Mikan 的搜索词搜不着`
         if (kw) return `搜索框里不该有东西，实际 ${JSON.stringify(kw)}`
         return tiles > 0 ? '' : '列表是空的'
     }],
     ['AnimeGarden', (log, kw, tiles) => {
-        const r = log.filter(x => x.url.startsWith('/api/animeGardenList')).pop()
-        if (!r) return '没发 api/animeGardenList'
-        const u = new URLSearchParams(r.url.split('?')[1] || '').get('bgmUrl') || ''
+        const r = log.filter(x => x.url === '/api/rssSource/list' && JSON.parse(x.body || '{}').source === 'ag').pop()
+        if (!r) return '没发 api/rssSource/list (source=ag)'
+        const b = JSON.parse(r.body || '{}')
+        const u = b.bgmUrl || ''
         if (!/bgm\.tv\/subject\/\d+/.test(u)) return `bgmUrl 不对：${JSON.stringify(u)}`
+        if (b.text) return `请求体里不该带 text=${JSON.stringify(b.text)}`
         if (kw) return `搜索框里不该有东西，实际 ${JSON.stringify(kw)}`
         return tiles > 0 ? '' : '列表是空的 —— 搜索框里那串字把整季过滤没了？'
     }],
@@ -344,13 +347,16 @@ async function checkPreset(id) {
 
         const log1 = await ev('window.__log', 0)
         dump(log1)
-        if (!log1.some(r => r.url === '/api/aniBT'))
+        if (!log1.some(r => r.url === '/api/rssSource/list' && JSON.parse(r.body || '{}').source === 'anibt'))
             bad.push('切到 AniBT 后没重新拉列表 —— 屏幕上还是 Mikan 那一批番')
-        const grp = log1.map(r => r.url).filter(u => u.includes('aniBTGroup'))
+        const grp = log1
+            .filter(r => r.url === '/api/rssSource/groups')
+            .map(r => JSON.parse(r.body || '{}'))
+            .filter(b => b.source === 'anibt')
         if (!grp.length)
-            bad.push('在 AniBT 里点开番剧没发 aniBTGroup —— 命中了 Mikan 留下的字幕组缓存')
-        grp.filter(u => !/[?&]bgmId=\d+(&|$)/.test(u))
-            .forEach(u => bad.push('bgmId 不是番剧 id —— ' + u))
+            bad.push('在 AniBT 里点开番剧没发 rssSource/groups (source=anibt) —— 命中了 Mikan 留下的字幕组缓存')
+        grp.filter(b => !/^\d+$/.test(String(b.id || '')))
+            .forEach(b => bad.push('AniBT 番剧 id 不是 bgmId —— ' + JSON.stringify(b)))
 
         /*
          * 走到「挑完一个字幕组、队列弹窗已经开着」那一步。

@@ -289,96 +289,75 @@ export const WEBUI_ABOUT: About = {
 
 /* ────────── 番剧浏览器（Mikan / AniBT / AnimeGarden）的假数据 ────────── */
 
-/* 三家的返回结构不一样，但演示要的东西一样：按星期分的番剧 + 每部番的字幕组。
+/* 上游 3.3.9（0f2302d）已将三家统一成 RssSourceCatalog / RssSourceGroup。
    番剧浏览器里也用真数据 —— 那一屏就是「这一季有什么」，摆一堆编的名字等于没做 */
 const byWeekday = (w: number) => BANGUMI.filter(b => b.weekday === w + 1)
 
-export function mikanList() {
+function normSource(source?: string): 'mikan' | 'anibt' | 'ag' {
+    const s = String(source || 'mikan').trim().toLowerCase()
+    if (s === 'anibt' || s === 'ani-bt' || s === 'ani_bt') return 'anibt'
+    if (s === 'ag' || s === 'anime-garden' || s === 'anime_garden' || s === 'animegarden' || s === 'garden') return 'ag'
+    return 'mikan'
+}
+
+export function rssSourceList(source?: string) {
+    const s = normSource(source)
     const y = new Date().getFullYear()
+    const hasSeasons = s !== 'ag'
+    const seasons = hasSeasons ? [
+        {value: `${y} 春`, label: `${y} 春`, year: y, season: '春', selected: true},
+        {value: `${y} 冬`, label: `${y} 冬`, year: y, season: '冬', selected: false},
+        {value: `${y - 1} 秋`, label: `${y - 1} 秋`, year: y - 1, season: '秋', selected: false},
+    ] : []
+    const rssType = s === 'mikan' ? 'mikan' : s === 'anibt' ? 'ani-bt' : 'anime-garden'
+    const mod = s === 'mikan' ? 5 : s === 'anibt' ? 6 : 7
     return {
-        seasons: [
-            {year: y, season: '春', seasonLabel: `${y} 春`, select: true},
-            {year: y, season: '冬', seasonLabel: `${y} 冬`, select: false},
-            {year: y - 1, season: '秋', seasonLabel: `${y - 1} 秋`, select: false},
-        ],
+        source: s,
+        rssType,
+        currentSeason: hasSeasons ? `${y} 春` : '',
+        seasons,
         weeks: WEEK.map((w, i) => ({
             weekLabel: w,
             items: byWeekday(i).map(b => ({
+                id: s === 'mikan' ? `https://mikanani.me/Home/Bangumi/${b.id}` : String(b.id),
                 bgmId: String(b.id),
-                cover: b.cover,
-                url: `https://mikanani.me/Home/Bangumi/${b.id}`,
-                // 已经在订阅列表里的标成「已订阅」，和真实行为一致
-                exists: b.id % 5 === 0,
-                score: b.score,
-                title: b.title,
                 bgmUrl: `https://bgm.tv/subject/${b.id}`,
+                url: s === 'mikan' ? `https://mikanani.me/Home/Bangumi/${b.id}` : undefined,
+                title: b.title,
+                cover: b.cover,
+                score: b.score,
+                // 已经在订阅列表里的标成「已订阅」，和真实行为一致
+                exists: b.id % mod === 0,
             })),
         })),
         totalItem: BANGUMI.length,
     }
 }
 
-export function aniBTList() {
-    const y = new Date().getFullYear()
-    return {
-        currentSeason: `${y} 春`,
-        requestedSeason: `${y} 春`,
-        availableSeasons: [`${y} 春`, `${y} 冬`, `${y - 1} 秋`],
-        byWeekday: WEEK.map((w, i) => ({
-            weekday: i + 1,
-            weekdayLabel: w,
-            animes: byWeekday(i).map(b => ({
-                animeId: String(b.id),
-                bgmId: String(b.id),
-                cover: b.cover,
-                rating: b.score,
-                title: {chinese: b.title, primary: b.jp || b.title, romaji: '', english: ''},
-                exists: b.id % 6 === 0,
-                rssReleaseCount: 3 + rnd(String(b.id), 20),
-            })),
-        })),
-    }
-}
-
-export function animeGardenList() {
-    return WEEK.map((w, i) => ({
-        weekLabel: w,
-        subjects: byWeekday(i).map(b => ({
-            id: String(b.id),
-            name: b.title,
-            cover: b.cover,
-            score: b.score,
-            exists: b.id % 7 === 0,
-            weekLabel: w,
-        })),
-    }))
-}
-
 /*
  * 三家的 RSS 地址形状见文件顶部的 RSS_SHAPE —— 搬到上面去了，理由写在那儿。
  */
 
-/** 字幕组列表。三家字段名不同，一次全给上，组件那边按名字取，多余的忽略 */
-export function sourceGroups(source: 'mikan' | 'anibt' | 'garden', key: string) {
+/** 统一字幕组列表（RssSourceGroup[]） */
+export function sourceGroups(source: string, key: string) {
+    const s = normSource(source)
     /* Mikan 传进来的是番剧页地址（.../Home/Bangumi/456080），另外两家直接就是 bgmId */
     const id = /(\d+)\s*$/.exec(key)?.[1] ?? '0'
-    const shape = RSS_SHAPE[source]
+    const shape = RSS_SHAPE[s === 'ag' ? 'garden' : s]
     const versions = [
         [{label: '简体', regex: 'CHS|简'}, {label: '1080P', regex: '1080'}],
         [{label: '繁体', regex: 'CHT|繁'}, {label: '1080P', regex: '1080'}],
         [{label: '简繁内封', regex: '简繁'}],
     ]
     return SUBGROUPS.slice(0, 3 + rnd(key, 3)).map((name, i) => ({
-        subgroupId: `sg-${i}`,
-        groupId: `sg-${i}`,
-        label: name,
+        id: `sg-${i}`,
         name,
         rss: shape(id, i),
         bgmUrl: `https://bgm.tv/subject/${100000 + i}`,
         bgmId: `${100000 + i}`,
+        animeKey: id,
         updateDay: WEEK[i % 7],
-        status: '连载中',
-        lastUpdatedAt: Date.now() - i * 86400_000,
+        lastUpdatedAt: new Date(Date.now() - i * 86400_000).toISOString(),
         /* 字幕组下面那张「最近发了什么」的列表要有东西，
            不然演示站上那个展开按钮根本不出现 */
         items: Array.from({length: 4}, (_, k) => ({
@@ -387,7 +366,7 @@ export function sourceGroups(source: 'mikan' | 'anibt' | 'garden', key: string) 
             torrent: '',
             size: 1_100_000_000 + k * 40_000_000,
             formatSize: `${(1.1 + k * 0.04).toFixed(2)} GB`,
-            createdAt: new Date(Date.now() - (k * 7 + i) * 86400_000).toISOString(),
+            publishedAt: new Date(Date.now() - (k * 7 + i) * 86400_000).toISOString(),
         })),
         groupRegex: {
             tags: ['1080P', i % 2 ? '简体' : '繁体'],

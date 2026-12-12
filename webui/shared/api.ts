@@ -6,7 +6,7 @@
  * 上游是裸模板串拼接（`api/searchBgm?name=${name}`），番剧名里有 & 就会截断；
  * testProxy 那个 base64 的 url 里带 '+'，裸拼会被服务端解成空格。
  *
- * 端点清单来源：从 test 分支源码实抽并自校验，共 71 个，成表在 webui/spec-api.md ——
+ * 端点清单来源：从 test 分支源码实抽并自校验，共 70 个，成表在 webui/spec-api.md ——
  * 用 shared/tools/extract-api.mjs 对着上游源码重跑就能更新，
  * 它会核对「抽出来的」和「源码里声明的」是不是一一对上，对不上直接失败。
  * 其中 file / proxyImage 这两个走 <img src>、设不了请求头的在 http.ts 里，不在这份。
@@ -14,10 +14,10 @@
 import {md5} from 'js-md5'
 import {http, toApiUrl, getToken, base64Encode} from './http'
 import type {
-    About, Ani, AniBT, AniBTGroup, AniBTQueryDTO, AnimeGardenGroup, AnimeGardenWeek,
-    BgmInfo, BgmMe, CollectionInfo, Config, EmbyViews, ImportAniDataDTO, Item, ListAni,
-    Log, Login, Mikan, MikanGroup, MikanSeason, NotificationConfig, PlayItem,
-    ProxyTest, RssToAniDTO, ThemoviedbVO, TorrentsInfo, UpdateInfo,
+    About, Ani, BgmInfo, BgmMe, CollectionInfo, Config, EmbyViews, ImportAniDataDTO, Item,
+    JvmInfo, ListAni, Log, Login, NotificationConfig, PlayItem, ProxyTest,
+    RssSourceCatalog, RssSourceGroup, RssSourceGroupQueryDTO, RssSourceQueryDTO,
+    RssToAniDTO, Themes, ThemoviedbVO, TorrentsInfo, UpdateInfo,
 } from './types'
 
 /** 把查询参数拼到路径上，值一律转义 */
@@ -159,20 +159,15 @@ export const scrape = (force: boolean, ani: Ani) => http.post<void>(q('api/scrap
 
 /* ==================== 番剧源 ==================== */
 
-/* 三个源都返回「按星期分组的番剧列表」，字段名各叫各的：
-   Mikan 是 {seasons, weeks[].items}，AniBT 是 {availableSeasons, byWeekday[].animes}，
-   AnimeGarden 直接就是 Week[]。SourceBrowserDialog 把它们归一成同一个形状。 */
+/* 上游 3.3.9（0f2302d）将 Mikan / AniBT / AnimeGarden 三个数据源接口合并为统一端点：
+   source 传规范码 mikan / anibt / ag，列表与字幕组均返回统一结构 RssSourceCatalog / RssSourceGroup[]。 */
 
-/** MikanController#mikan 返回的是 Mikan（seasons / weeks / totalItem），不是单个番剧 */
-export const mikan = (text: string, season?: MikanSeason | null) =>
-    http.post<Mikan>(q('api/mikan', {text}), season ?? {})
-export const mikanGroup = (url: string) => http.post<MikanGroup[]>(q('api/mikanGroup', {url}))
-/** AniBTController#aniBT 收的是整个 DTO（season / bgmUrl / title），不是查询参数 */
-export const aniBT = (dto: AniBTQueryDTO) => http.post<AniBT>('api/aniBT', dto)
-export const aniBTGroup = (bgmId: string) => http.post<AniBTGroup[]>(q('api/aniBTGroup', {bgmId}))
-export const animeGardenList = (bgmUrl?: string) =>
-    http.post<AnimeGardenWeek[]>(q('api/animeGardenList', {bgmUrl}))
-export const animeGardenGroup = (bgmId: string) => http.post<AnimeGardenGroup[]>(q('api/animeGardenGroup', {bgmId}))
+/** 获取指定 RSS 数据源（mikan / anibt / ag）的番剧列表 */
+export const rssSourceList = (dto: RssSourceQueryDTO) =>
+    http.post<RssSourceCatalog>('api/rssSource/list', dto)
+/** 获取指定 RSS 数据源的番剧字幕组列表 */
+export const rssSourceGroups = (source: string, id: string) =>
+    http.post<RssSourceGroup[]>('api/rssSource/groups', {source, id} satisfies RssSourceGroupQueryDTO)
 
 /* ==================== Bangumi ==================== */
 
@@ -276,6 +271,8 @@ export const playList = (ani: Ani) => http.post<PlayableItem[]>('api/playList', 
 /* ==================== 关于 / 维护 ==================== */
 
 export const about = () => http.post<About>('api/about')
+/** JDK 与 JVM 运行信息（上游 3.3.8 起）。老后端 404，用 postQuiet 避免全局报错 */
+export const jvm = () => http.postQuiet<JvmInfo>('api/jvm')
 
 /*
  * 替代 WebUI 的在线更新（上游 test 分支 21dc44f 才有的两个端点）。
@@ -385,3 +382,6 @@ export const uploadAndReadToBase64 = (file: File) =>
  */
 export const customCssUrl = () => toApiUrl('api/custom.css')
 export const customJsUrl = () => toApiUrl('api/custom.js')
+/** 上游 3.3.6 在线主题列表与主题样式地址（与 spec-api.md 一一对应） */
+export const themes = (refresh = false) => http.get<Themes>(q('api/themes', {refresh}))
+export const themeCssUrl = () => toApiUrl('api/theme.css')

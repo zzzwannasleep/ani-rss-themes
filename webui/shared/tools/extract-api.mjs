@@ -15,8 +15,10 @@ for (const f of files) {
     const cls = src.match(/@RequestMapping\("([^"]*)"\)[\s\S]{0,200}?public class/)
     const prefix = cls ? cls[1] : ''
 
-    // 先把源码里所有 mapping 路径记下来（自校验基准）
-    for (const m of src.matchAll(/@(?:Get|Post|Put|Delete|Patch|Request)Mapping\("([^"]*)"/g)) {
+    // 先把源码里所有方法级 mapping 路径记下来（自校验基准；跳过类声明之前的类级 @RequestMapping）
+    const bodyStart = src.indexOf('{')
+    const body = bodyStart >= 0 ? src.slice(bodyStart + 1) : src
+    for (const m of body.matchAll(/@(?:Get|Post|Put|Delete|Patch|Request)Mapping\("([^"]*)"/g)) {
         declared.add('/api' + prefix + m[1])
     }
 

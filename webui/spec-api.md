@@ -3,8 +3,8 @@
 - 全局前缀 `/api`：WebMvcConfig 用 addPathPrefix 给所有 @RestController 统一加上
 - 响应恒为 `Result<T> = {code, message, data, t}`，code 是业务码（非 HTTP 状态码），200~299 成功
 - 「鉴权」列 ✓ = 方法上有 @Auth，需要 `Authorization: <token>` 头（无 Bearer 前缀）
-- 共 **71** 个端点 / 24 个 controller
-- 免鉴权：`/api/testIpWhitelist`、`/api/custom.css`、`/api/custom.js`、`/api/ping`、`/api/login`
+- 共 **70** 个端点 / 22 个 controller
+- 免鉴权：`/api/testIpWhitelist`、`/api/custom.css`、`/api/custom.js`、`/api/ping`、`/api/theme.css`、`/api/login`
 
 
 ## AboutController
@@ -12,6 +12,7 @@
 | 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
 |---|---|---|---|---|---|
 | POST | `/api/about` | ✓ | `Result<About>` | `无` | 查看关于信息 |
+| POST | `/api/jvm` | ✓ | `Result<JvmInfo>` | `无` | 查看 JDK 与 JVM 运行信息 |
 | POST | `/api/stop` | ✓ | `Result<Void>` | `@RequestParam("status"` | 停止服务 |
 | POST | `/api/testIpWhitelist` | — | `Result<Void>` | `无` | IP白名单测试 |
 | POST | `/api/update` | ✓ | `Result<Void>` | `无` | 更新 |
@@ -21,13 +22,6 @@
 | 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
 |---|---|---|---|---|---|
 | POST | `/api/verifyNo` | ✓ | `Result<Void>` | `@RequestBody Config config` |  |
-
-## AniBTController
-
-| 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
-|---|---|---|---|---|---|
-| POST | `/api/aniBT` | ✓ | `Result<AniBT>` | `@RequestBody AniBTQueryDTO dto` | AniBT 番剧列表 |
-| POST | `/api/aniBTGroup` | ✓ | `Result<List<AniBT.Group>>` | `@RequestParam("bgmId"` |  |
 
 ## AniController
 
@@ -46,13 +40,6 @@
 | POST | `/api/rssToAni` | ✓ | `Result<Ani>` | `@RequestBody RssToAniDTO dto` | 将RSS转换为订阅 |
 | POST | `/api/setAni` | ✓ | `Result<Void>` | `@RequestBody Ani ani` | 修改订阅 |
 | POST | `/api/updateTotalEpisodeNumber` | ✓ | `Result<Void>` | `@RequestParam("force"` | 更新总集数 |
-
-## AnimeGardenController
-
-| 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
-|---|---|---|---|---|---|
-| POST | `/api/animeGardenGroup` | ✓ | `Result<List<AnimeGarden.Group>>` | `@RequestParam("bgmId"` | AnimeGarden 番剧字幕组列表 |
-| POST | `/api/animeGardenList` | ✓ | `Result<List<AnimeGarden.Week>>` | `HttpServletRequest request` | AnimeGarden 番剧列表 |
 
 ## BackupController
 
@@ -93,6 +80,8 @@
 | ANY | `/api/ping` | — | `Result<Void>` | `无` | 存活测试 |
 | POST | `/api/setConfig` | ✓ | `Result<Void>` | `@RequestBody Config newConfig` | 修改设置 |
 | POST | `/api/testProxy` | ✓ | `Result<ProxyTest>` | `@RequestParam("url"` | 代理测试 |
+| GET | `/api/theme.css` | — | `void` | `无` | 主题 |
+| GET | `/api/themes` | ✓ | `Result<Themes>` | `@RequestParam(value = "refresh", defaultValue = "false"` | 主题列表 |
 | POST | `/api/trackersUpdate` | ✓ | `Result<Void>` | `@RequestBody Config config` | 更新trackers |
 
 ## EmbyController
@@ -128,13 +117,6 @@
 | GET | `/api/downloadLogs` | ✓ | `void` | `无` | 下载日志 |
 | POST | `/api/logs` | ✓ | `Result<List<Log>>` | `无` | 日志 |
 
-## MikanController
-
-| 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
-|---|---|---|---|---|---|
-| POST | `/api/mikan` | ✓ | `Result<Mikan>` | `@RequestParam("text"` | 获取Mikan番剧列表 |
-| POST | `/api/mikanGroup` | ✓ | `Result<List<Mikan.Group>>` | `@RequestParam("url"` | 获取Mikan番剧的字幕组列表 |
-
 ## NotificationController
 
 | 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
@@ -154,6 +136,13 @@
 | 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
 |---|---|---|---|---|---|
 | GET | `/api/proxyImage` | ✓ | `void` | `@RequestParam("imgUrl"` | 下载并缓存图片 |
+
+## RssSourceController
+
+| 方法 | 路径 | 鉴权 | 返回 | 入参 | 说明 |
+|---|---|---|---|---|---|
+| POST | `/api/rssSource/groups` | ✓ | `Result<List<RssSourceGroup>>` | `@RequestBody RssSourceGroupQueryDTO query` | 获取指定 RSS 数据源的番剧字幕组列表 |
+| POST | `/api/rssSource/list` | ✓ | `Result<RssSourceCatalog>` | `@RequestBody RssSourceQueryDTO query` | 获取指定 RSS 数据源的番剧列表 |
 
 ## ScrapeController
 

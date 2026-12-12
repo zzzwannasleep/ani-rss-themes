@@ -111,9 +111,7 @@ export const N_FIELDS: Record<NType, NField[]> = {
         {key: 'shell', label: '脚本', type: 'textarea', hint: '消息内容通过环境变量传入'},
         {key: 'aliveLimit', label: '最长执行时间', type: 'number', hint: '秒，超时后强制结束'},
     ],
-    SYSTEM: [
-        {key: 'systemMsg', label: '发送系统通知', type: 'switch', hint: '仅桌面端有效'},
-    ],
+    SYSTEM: [],
     FILE_MOVE: [
         {key: 'fileMoveTarget', label: '目标位置', type: 'text'},
         {key: 'fileMoveOvaTarget', label: '剧场版目标位置', type: 'text'},

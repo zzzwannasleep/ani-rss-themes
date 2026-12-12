@@ -522,6 +522,8 @@ export interface Config {
     bgmImageSize?: string
     /** 自定义CSS */
     customCss?: string
+    /** 当前选中的界面主题 */
+    theme?: Theme
     /** 自定义JS */
     customJs?: string
     /** 自定义集数获取规则 */
@@ -583,7 +585,6 @@ export interface Config {
     subtitleIndependentFolderEnabled?: boolean
     subtitleIndependentFolderName?: string
     bgmApi?: string
-    autoStart?: boolean
     allowCors?: boolean
     uuid?: string
     jwtKey?: string
@@ -778,6 +779,40 @@ export interface Item {
     pubDate?: string
 }
 
+/** JvmInfo —— JDK 与 JVM 运行信息 */
+export interface JvmInfo {
+    javaVersion?: string
+    javaVendor?: string
+    vmName?: string
+    vmVersion?: string
+    osName?: string
+    osVersion?: string
+    osArch?: string
+    availableProcessors?: number
+    timezone?: string
+    fileEncoding?: string
+    uptime?: number
+    startTime?: number
+    heapUsed?: number
+    heapCommitted?: number
+    heapMax?: number
+    nonHeapUsed?: number
+    nonHeapCommitted?: number
+    nonHeapMax?: number
+    threadCount?: number
+    peakThreadCount?: number
+    daemonThreadCount?: number
+    gcList?: JvmInfoGcInfo[]
+    inputArguments?: string[]
+}
+
+/** JvmInfoGcInfo */
+export interface JvmInfoGcInfo {
+    name?: string
+    collectionCount?: number
+    collectionTime?: number
+}
+
 /** ListAni */
 export interface ListAni {
     releaseDateList?: string[]
@@ -928,8 +963,6 @@ export interface NotificationConfig {
     serverChan3ApiUrl?: string
     /** server酱 标题事件 */
     serverChanTitleAction?: boolean
-    /** 系统通知 */
-    systemMsg?: boolean
     /** telegram bot token */
     telegramBotToken?: string
     /** telegram chat_id */
@@ -1051,6 +1084,29 @@ export interface StandbyRss {
     offset?: number
 }
 
+/** Theme —— 界面主题信息，用于主题列表展示和保存当前主题配置。 */
+export interface Theme {
+    /** 主题名称 */
+    name?: string
+    /** 主题作者 */
+    author?: string
+    /** 主题描述 */
+    description?: string
+    /** 主题 CSS 地址，默认主题为空 */
+    url?: string
+    /** 主题分类标签 */
+    tags?: string[]
+    t?: number
+}
+
+/** Themes —— 主题仓库的索引信息，包含可用分类和主题列表。 */
+export interface Themes {
+    /** 可用于筛选主题的分类标签 */
+    tags?: string[]
+    /** 可供用户选择的主题 */
+    themes?: Theme[]
+}
+
 /** TryOut */
 export interface TryOut {
     enable?: boolean
@@ -1082,13 +1138,6 @@ export interface WebUI {
     filename?: string
 }
 
-/** AniBTQueryDTO */
-export interface AniBTQueryDTO {
-    season?: string
-    bgmUrl?: string
-    title?: string
-}
-
 /** IdDTO */
 export interface IdDTO {
     id?: string
@@ -1103,6 +1152,21 @@ export interface ImportAniDataDTO {
 
 /** ImportAniDataDTOConflict */
 export type ImportAniDataDTOConflict = 'REPLACE' | 'SKIP'
+
+/** RssSourceGroupQueryDTO —— 统一 RSS 数据源字幕组列表查询参数 */
+export interface RssSourceGroupQueryDTO {
+    source?: string
+    id?: string
+}
+
+/** RssSourceQueryDTO —— 统一 RSS 数据源番剧列表查询参数 */
+export interface RssSourceQueryDTO {
+    source?: string
+    text?: string
+    season?: string
+    year?: number
+    bgmUrl?: string
+}
 
 /** RssToAniDTO */
 export interface RssToAniDTO {
@@ -1119,6 +1183,67 @@ export interface ThemoviedbDTO {
     tmdbId?: string
     title?: string
     ova?: boolean
+}
+
+/** RssSourceCatalog —— 统一 RSS 数据源番剧目录结构 */
+export interface RssSourceCatalog {
+    source?: string
+    rssType?: string
+    currentSeason?: string
+    seasons?: RssSourceCatalogSeason[]
+    weeks?: RssSourceCatalogWeek[]
+    totalItem?: number
+}
+
+/** RssSourceCatalogSeason —— 统一季度选项 */
+export interface RssSourceCatalogSeason {
+    value?: string
+    label?: string
+    year?: number
+    season?: string
+    selected?: boolean
+}
+
+/** RssSourceCatalogWeek —— 按星期分组的番剧列表 */
+export interface RssSourceCatalogWeek {
+    weekLabel?: string
+    items?: RssSourceCatalogAnimeItem[]
+}
+
+/** RssSourceCatalogAnimeItem —— 统一番剧条目 */
+export interface RssSourceCatalogAnimeItem {
+    id?: string
+    bgmId?: string
+    bgmUrl?: string
+    url?: string
+    title?: string
+    cover?: string
+    score?: number
+    exists?: boolean
+}
+
+/** RssSourceGroup —— 统一字幕组信息 */
+export interface RssSourceGroup {
+    id?: string
+    name?: string
+    rss?: string
+    bgmId?: string
+    bgmUrl?: string
+    animeKey?: string
+    updateDay?: string
+    lastUpdatedAt?: string
+    items?: RssSourceItem[]
+    groupRegex?: GroupRegex
+}
+
+/** RssSourceItem —— 统一资源项信息 */
+export interface RssSourceItem {
+    title?: string
+    magnet?: string
+    torrent?: string
+    size?: number
+    formatSize?: string
+    publishedAt?: string
 }
 
 /** ThemoviedbVO */
@@ -1276,6 +1401,9 @@ export type NotificationTypeEnum = 'EMBY_REFRESH' | 'MAIL' | 'SERVER_CHAN' | 'SY
 
 /** OffsetTypeEnum */
 export type OffsetTypeEnum = 'AUTO_OFFSET' | 'BGM_OFFSET'
+
+/** RssSourceTypeEnum */
+export type RssSourceTypeEnum = 'MIKAN' | 'ANIBT' | 'ANIME_GARDEN'
 
 /** ServerChanTypeEnum */
 export type ServerChanTypeEnum = 'SERVER_CHAN' | 'SERVER_CHAN_3'

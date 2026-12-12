@@ -1,6 +1,6 @@
 import {
-    ABOUT, aniBTList, animeGardenList, CONFIG, EMBY_VIEWS, listAni, LOGS, mikanList,
-    playList, previewAni, sourceGroups, TG_CHATS, TORRENTS, WEBUI_ABOUT,
+    ABOUT, CONFIG, EMBY_VIEWS, listAni, LOGS,
+    playList, previewAni, rssSourceList, sourceGroups, TG_CHATS, TORRENTS, WEBUI_ABOUT,
 } from './data'
 
 /**
@@ -36,10 +36,6 @@ function cover(name: string): Response {
  text-anchor="middle">演示封面</text></svg>`
     return new Response(svg, {headers: {'Content-Type': 'image/svg+xml'}})
 }
-
-/** 从请求地址里取一个查询参数。地址是相对的，给 URL 垫一个基底 */
-const param = (url: string, name: string) =>
-    new URL(url, 'http://demo.invalid/').searchParams.get(name) ?? ''
 
 /** 写操作统一这么回：演示站是只读的，但不能让界面报错 —— 报错看着像坏了 */
 const NOOP_HINT = '演示模式：改动不会保存'
@@ -110,21 +106,16 @@ export function installDemo(): void {
             }
             case 'api/getCollectionSubgroup':
                 return ok('桜都字幕组')
-            /* 番剧浏览器：三个源各一个列表接口 + 一个字幕组接口。
-               不给假数据的话，演示站里这个新做的按星期浏览面板永远是空的 */
-            case 'api/mikan':
-                return ok(mikanList())
-            case 'api/aniBT':
-                return ok(aniBTList())
-            case 'api/animeGardenList':
-                return ok(animeGardenList())
-            /* 三家分开报家门：RSS 地址要按各自的真实形状生成，混在一起就退化成一条假地址 */
-            case 'api/mikanGroup':
-                return ok(sourceGroups('mikan', param(url, 'url')))
-            case 'api/aniBTGroup':
-                return ok(sourceGroups('anibt', param(url, 'bgmId')))
-            case 'api/animeGardenGroup':
-                return ok(sourceGroups('garden', param(url, 'bgmId')))
+            /* 番剧浏览器：统一 RSS 数据源接口（mikan / anibt / ag）。
+               不给假数据的话，演示站里按星期浏览面板永远是空的 */
+            case 'api/rssSource/list': {
+                const body = JSON.parse(String(init?.body ?? '{}'))
+                return ok(rssSourceList(body.source))
+            }
+            case 'api/rssSource/groups': {
+                const body = JSON.parse(String(init?.body ?? '{}'))
+                return ok(sourceGroups(body.source, body.id ?? ''))
+            }
             case 'api/getThemoviedbGroup':
                 // 剧集组挑错了整季集数会错位，演示里给三种典型分法看得出区别
                 return ok([

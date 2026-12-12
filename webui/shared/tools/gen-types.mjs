@@ -16,7 +16,7 @@ import {resolve} from 'node:path'
 //   git clone --depth 1 -b test https://github.com/wushuo894/ani-rss upstream
 const UPSTREAM = process.argv[2] || 'upstream'
 const ROOT = `${UPSTREAM}/ani-rss-application/src/main/java/ani/rss`
-const DIRS = ['entity', 'entity/dto', 'entity/vo', 'entity/torrent', 'enums']
+const DIRS = ['entity', 'entity/dto', 'entity/source', 'entity/vo', 'entity/torrent', 'enums']
 
 /** Java 标量 → TS */
 const SCALAR = {
